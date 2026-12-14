@@ -5,6 +5,30 @@ FastAPI, Playwright and Chromium. Intended for Linux/Raspberry Pi with Python
 3.11+. Unofficial; not affiliated with OpenAI or Anthropic. Provider pages and
 response formats may change. Use only accounts you own or are authorized to access.
 
+## Reconnect a CLI collector over SSH
+
+The code published here uses the browser collector. If your deployment already
+runs a separate CLI collector, reauthenticate on that collector's host as the
+same OS user that runs it. No desktop, XQuartz, or X11 forwarding is needed.
+In the collector directory, run only the command for the provider that needs login
+(adjust the paths if the CLIs were installed elsewhere):
+
+```sh
+./bin/claude auth login
+./bin/codex login --device-auth
+```
+
+- **Claude:** Open the URL in your own browser, sign in, and paste the resulting
+  code into the SSH terminal if prompted. See [Claude Code login troubleshooting](https://code.claude.com/docs/en/troubleshoot-install#oauth-login-fails-in-wsl2-ssh-or-containers).
+- **Codex:** Open the URL in your browser and enter the code shown in the terminal.
+  Enable device-code login in ChatGPT Security settings or have your workspace admin
+  enable it if needed. See [Codex authentication](https://developers.openai.com/codex/auth).
+
+Never share codes or credentials in chat. After the next successful poll,
+check the provider's status in `/api/health` and confirm its
+`last_provider_update` advanced in `/api/usage`. Signing in to a CLI does not
+sign in to the browser profile used by the collector documented below.
+
 ## How it works
 
 The monitor observes responses from the official usage pages, normalizes five-hour
@@ -41,7 +65,7 @@ is unnecessary. Set `CHROMIUM_PATH` for your distribution. The launcher resolves
 its directory, supports paths with spaces, and permits `PYTHON_BIN` overrides.
 Only Linux/X11 operation is covered; macOS below is a remote login client.
 
-## Authenticate with a visible browser
+## Authenticate with a visible browser (browser collector only)
 
 The persistent `browser-data/` profile must stay on the monitor host. Never run
 two Chromium instances against it. Stop the service before interactive login.
