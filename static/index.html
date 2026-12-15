@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Usage</title>
+<title>AI Usage Monitor</title>
 <style>
 :root{color-scheme:light dark;--bg:#f4f6fb;--surface:rgba(255,255,255,.82);--surface-strong:#fff;--text:#172033;--muted:#667085;--line:#e4e8f0;--shadow:0 18px 50px rgba(30,42,70,.10);--accent:#6757e8;--accent-2:#27b3a4;--track:#e9eaf6}
 :root[data-theme="dark"]{--bg:#0d111b;--surface:rgba(22,28,42,.88);--surface-strong:#161c2a;--text:#f3f5fa;--muted:#9ba6ba;--line:#2a3346;--shadow:0 20px 60px rgba(0,0,0,.28);--accent:#9a8cff;--accent-2:#55d4c6;--track:#30364a}
@@ -13,26 +13,98 @@
 </head>
 <body>
 <main class="shell">
-  <header class="topbar"><div><p class="eyebrow">Usage monitor</p><h1 class="title">AI subscriptions</h1><p class="subtitle">Live account limits from the official provider pages.</p></div><button class="theme" id="theme-toggle" type="button" aria-label="Toggle color theme">☾ Dark</button></header>
-  <p id="status" class="status"><span class="dot"></span><span>Connecting…</span></p>
+  <header class="topbar"><div><p class="eyebrow">Usage monitor</p><h1 class="title">AI subscriptions</h1><p class="subtitle">Subscription limits from Codex and Claude Code.</p></div><button class="theme" id="theme-toggle" type="button" aria-label="Toggle color theme">☾ Dark</button></header>
+  <p id="status" class="status"><span class="dot"></span><span id="connection">Connecting…</span></p>
   <div class="grid">
-    <section class="card"><div class="card-head"><h2 class="provider">CODEX</h2><span class="live">LIVE</span></div><div class="main"><div class="ring" id="codex-ring"><div class="ring-content"><span id="codex-five" class="ring-number">—</span><span class="ring-label">remaining</span></div></div><div class="metrics"><div><span class="metric-label">Weekly remaining</span><span id="codex-week" class="metric-value">—</span></div><div><span class="metric-label">Next reset</span><span id="codex-reset" class="metric-value reset">—</span></div></div></div><p class="age">Last checked <strong id="codex-age">—</strong></p></section>
-    <section class="card"><div class="card-head"><h2 class="provider">CLAUDE</h2><span class="live">LIVE</span></div><div class="main"><div class="ring" id="claude-ring"><div class="ring-content"><span id="claude-five" class="ring-number">—</span><span class="ring-label">remaining</span></div></div><div class="metrics"><div><span class="metric-label">Weekly remaining</span><span id="claude-week" class="metric-value">—</span></div><div><span class="metric-label">Next reset</span><span id="claude-reset" class="metric-value reset">—</span></div></div></div><p class="age">Last checked <strong id="claude-age">—</strong></p></section>
+    <section class="card"><div class="card-head"><h2 class="provider">CODEX</h2><span id="codex-badge" class="live">Waiting</span></div><div class="main"><div class="ring" id="codex-ring"><div class="ring-content"><span id="codex-five" class="ring-number">—</span><span class="ring-label">remaining</span></div></div><div class="metrics"><div><span class="metric-label">Weekly remaining</span><span id="codex-week" class="metric-value">—</span></div><div><span class="metric-label">Next reset</span><span id="codex-reset" class="metric-value reset">—</span></div></div></div><p class="age">Last quota snapshot <strong id="codex-age">—</strong></p></section>
+    <section class="card"><div class="card-head"><h2 class="provider">CLAUDE</h2><span id="claude-badge" class="live">Waiting</span></div><div class="main"><div class="ring" id="claude-ring"><div class="ring-content"><span id="claude-five" class="ring-number">—</span><span class="ring-label">remaining</span></div></div><div class="metrics"><div><span class="metric-label">Weekly remaining</span><span id="claude-week" class="metric-value">—</span></div><div><span class="metric-label">Next reset</span><span id="claude-reset" class="metric-value reset">—</span></div></div></div><p class="age">Last quota snapshot <strong id="claude-age">—</strong></p></section>
   </div>
   <p class="footer">The rings show remaining five-hour capacity.</p>
 </main>
 <script>
-let latest={};
-try{latest=JSON.parse(localStorage.getItem('ai-usage-last-state')||'{}')}catch(e){}
-const $=id=>document.getElementById(id);
-const pct=x=>x==null?'—':`${Number(x).toFixed(1)}%`;
-const age=ts=>!ts?'—':`${Math.max(0,Math.floor((Date.now()-Date.parse(ts))/1000))} seconds ago`;
-const countdown=ts=>{if(!ts)return'—';let s=Math.max(0,Math.floor((Date.parse(ts)-Date.now())/1000));return `${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m ${s%60}s`};
-function render(s){latest=s;try{localStorage.setItem('ai-usage-last-state',JSON.stringify(s))}catch(e){};for(const p of ['codex','claude']){const x=s[p]||{};const remaining=x.five_hour_remaining;$(`${p}-five`).textContent=pct(remaining);$(`${p}-week`).textContent=pct(x.weekly_remaining);$(`${p}-reset`).textContent=countdown(x.five_hour_reset||x.weekly_reset);$(`${p}-age`).textContent=age(x.last_checked);if(remaining!=null)$(`${p}-ring`).style.setProperty('--value',Math.max(0,Math.min(100,Number(remaining))))}}
-setInterval(()=>{for(const p of ['codex','claude']){$(`${p}-reset`).textContent=countdown((latest[p]||{}).five_hour_reset||(latest[p]||{}).weekly_reset);$(`${p}-age`).textContent=age((latest[p]||{}).last_checked)}},1000);
-const theme=$('theme-toggle');const saved=localStorage.getItem('ai-usage-theme')||'system';if(saved!=='system')document.documentElement.dataset.theme=saved;function syncTheme(){const dark=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);theme.textContent=dark?'☀ Light':'☾ Dark';theme.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode')}theme.onclick=()=>{const dark=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);const next=dark?'light':'dark';document.documentElement.dataset.theme=next;localStorage.setItem('ai-usage-theme',next);syncTheme()};syncTheme();
-function connect(){const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');ws.onopen=()=>{$('status').innerHTML='<span class="dot"></span><span>Live · WebSocket connected</span>';$('status').className='status ok'};ws.onmessage=e=>render(JSON.parse(e.data));ws.onclose=()=>{$('status').innerHTML='<span class="dot"></span><span>Disconnected · retrying</span>';$('status').className='status bad';setTimeout(connect,2000)}}
-render(latest);fetch('/api/usage').then(r=>r.ok?r.json():null).then(s=>{if(s)render(s)}).catch(()=>{});connect();
+const $ = id => document.getElementById(id);
+const providers = ['codex', 'claude'];
+function readLocal(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeLocal(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}
+let latest = {};
+try { latest = JSON.parse(readLocal('ai-usage-last-state')) || {}; } catch {}
+let connected = false;
+const percent = n => Number.isFinite(n) ? `${n.toFixed(1)}%` : '—';
+function times(value) {
+  return Date.parse(value) - Date.now();
+}
+function tick() {
+  for (const p of providers) {
+    const x = latest[p] || {};
+    const reset = times(x.five_hour_reset || x.weekly_reset);
+    const s = Math.max(0, Math.floor(reset / 1000));
+    $(`${p}-reset`).textContent = Number.isFinite(s) ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m ${s % 60}s` : '—';
+    const age = Math.max(0, Math.floor(-times(x.last_provider_update) / 1000));
+    $(`${p}-age`).textContent = Number.isFinite(age) ? (age < 60 ? `${age}s ago` : `${Math.floor(age / 60)}m ago`) : '—';
+    const hasQuota = Number.isFinite(x.five_hour_remaining) || Number.isFinite(x.weekly_remaining);
+    const fresh = connected && ((x.status === 'ok' && age <= 360) || (x.status === 'observed' && age <= 300));
+    const labels = {needs_login: 'Sign in', not_installed: 'CLI missing', blocked: 'Blocked', rate_limited: 'Rate limited', error: 'Unavailable'};
+    const label = fresh ? (p === 'claude' ? 'Observed' : 'Current') : hasQuota ? 'Cached' : (labels[x.status] || 'Waiting');
+    const badge = $(`${p}-badge`);
+    badge.textContent = label;
+    badge.title = x.error || '';
+    badge.classList.toggle('live', fresh);
+  }
+}
+function render(snapshot) {
+  latest = snapshot;
+  for (const p of providers) {
+    const x = latest[p] || {};
+    $(`${p}-five`).textContent = percent(x.five_hour_remaining);
+    $(`${p}-week`).textContent = percent(x.weekly_remaining);
+    $(`${p}-ring`).style.setProperty('--value', x.five_hour_remaining ?? 0);
+  }
+  tick();
+}
+const theme = $('theme-toggle');
+const saved = readLocal('ai-usage-theme');
+if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
+const system = matchMedia('(prefers-color-scheme: dark)');
+const dark = () => (document.documentElement.dataset.theme || (system.matches ? 'dark' : 'light')) === 'dark';
+function syncTheme() {
+  theme.textContent = dark() ? '☀ Light' : '☾ Dark';
+  theme.setAttribute('aria-label', dark() ? 'Switch to light mode' : 'Switch to dark mode');
+}
+theme.onclick = () => {
+  const next = dark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  writeLocal('ai-usage-theme', next);
+  syncTheme();
+};
+system.addEventListener('change', syncTheme);
+syncTheme();
+function connect() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`);
+  ws.onopen = () => {
+    $('connection').textContent = 'Dashboard connected';
+    $('status').className = 'status ok';
+  };
+  ws.onmessage = event => {
+    const snapshot = JSON.parse(event.data);
+    connected = true;
+    render(snapshot);
+    writeLocal('ai-usage-last-state', JSON.stringify(snapshot));
+  };
+  ws.onclose = () => {
+    connected = false;
+    $('connection').textContent = 'Disconnected · retrying';
+    $('status').className = 'status bad';
+    tick();
+    setTimeout(connect, 2000);
+  };
+}
+render(latest);
+setInterval(tick, 1000);
+connect();
 </script>
 </body>
 </html>

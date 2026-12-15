@@ -1,14 +1,12 @@
 [Unit]
 Description=AI subscription usage monitor
-After=network-online.target
-Wants=network-online.target
 
 [Service]
-Type=simple
-WorkingDirectory=%h/ai-usage-monitor
-EnvironmentFile=-%h/ai-usage-monitor/.env
-ExecStart=%h/ai-usage-monitor/run-xvfb.sh
-Restart=always
+WorkingDirectory=%h/projects/AI-Usage-Monitor
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-%h/.config/ai-usage-monitor/env
+ExecStart=%h/projects/AI-Usage-Monitor/.venv/bin/python app.py
+Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 UMask=0077

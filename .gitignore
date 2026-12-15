@@ -1,11 +1,13 @@
-# Authenticated sessions and private runtime data
+# Private runtime data, including files left by older versions
 browser-data/
 state.json
+codex.json
+claude.json
 traffic.ndjson
 *.ndjson
 .env
 .env.*
-!.env.example
+
 *.pem
 *.key
 *.log
