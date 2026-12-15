@@ -54,19 +54,26 @@ private Claude endpoint.
 
 ## API, background mode, and tests
 
-- `/api/usage` and `/ws` expose the normalized provider snapshots; `/api/health`
-  shows availability and measurement timestamps. Claude's timestamp is when a
-  changed quota snapshot was observed, not proof of a new provider read.
+- `/api/usage` and `/ws` expose normalized snapshots. The dashboard uses HTTP
+  if WebSocket is unavailable. `/api/health` keeps its provider status strings
+  and adds details under `providers`. Claude's timestamp is when changed quota
+  was observed; `cached_windows` flags windows retained from an older snapshot.
 - The optional `systemd/ai-usage-monitor.service` is a user unit. Copy it into
   `~/.config/systemd/user/`, adjust the two paths if needed, reload systemd, and
   run `systemctl --user enable --now ai-usage-monitor.service`. Set optional
   variables in `~/.config/ai-usage-monitor/env` (or export them for manual use).
+- **Upgrading from the old browser collector?** Stop the installed user unit
+  before updating. After updating the Python dependencies, replace the
+  installed unit with the new template above (adjust paths and remove any old
+  launcher overrides), run `systemctl --user daemon-reload`, then start it. A
+  Git pull doesn't replace the installed unit, and the old launcher is gone.
 - `AI_USAGE_STATE_DIR` overrides the default `$XDG_STATE_HOME/ai-usage-monitor`
   (fallback `~/.local/state/ai-usage-monitor`). Use the same setting for both
   the dashboard and the Claude status line. Keep the quota snapshots private.
 - `PORT` defaults to `8765`. Keep `BIND_HOST` at its default `127.0.0.1` unless
   you control who can reach the server. The app has no authentication or TLS.
 - Tests: `.venv/bin/pip install httpx2` then
-  `.venv/bin/python -m unittest discover -s tests -v`. Tests need no accounts.
+  `.venv/bin/python -m unittest discover -s tests -v`. Optionally run
+  `node --test tests/test_dashboard.cjs`. Tests need no accounts.
 
 Unofficial. Not affiliated with OpenAI or Anthropic. [MIT license](LICENSE).

@@ -116,9 +116,15 @@ async def usage(request: Request):
 @app.get('/api/health')
 async def health(request: Request):
     snapshot = request.app.state.monitor.snapshot()
-    fields = ('status', 'error', 'last_provider_update', 'last_checked', 'next_check')
+    fields = ('status', 'error', 'last_provider_update', 'last_checked', 'next_check', 'cached_windows')
+    details = {provider: {field: values.get(field) for field in fields} for provider, values in snapshot.items()}
+    # Keep the original provider string fields for existing consumers.
+    legacy = {'ok': 'connected', 'observed': 'connected', 'waiting': 'waiting_for_login',
+              'not_installed': 'reconnecting', 'error': 'reconnecting'}
     return {'collector': 'standalone-cli', 'poll_seconds': POLL_SECONDS,
-            **{provider: {field: values[field] for field in fields} for provider, values in snapshot.items()}}
+            **{p: legacy.get(v['status'], v['status']) for p, v in details.items()},
+            'last_error': next((v['error'] for v in details.values() if v['error']), None),
+            'providers': details}
 
 
 @app.websocket('/ws')

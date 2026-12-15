@@ -36,11 +36,14 @@ def read_snapshot(path):
         with path.open() as f:
             value = json.loads(f.read(8192))
         if isinstance(value, dict):
-            return {k: v for k in (*FIELDS, 'last_provider_update', 'last_detected_change')
-                    if (v := value.get(k)) is None
-                    or (isinstance(v, str) and k.endswith(('_reset', '_update', '_change')))
-                    or (k.endswith(('_used', '_remaining')) and isinstance(v, (int, float))
-                        and not isinstance(v, bool) and 0 <= v <= 100)}
+            snapshot = {k: v for k in (*FIELDS, 'last_provider_update', 'last_detected_change')
+                        if (v := value.get(k)) is None
+                        or (isinstance(v, str) and k.endswith(('_reset', '_update', '_change')))
+                        or (k.endswith(('_used', '_remaining')) and isinstance(v, (int, float))
+                            and not isinstance(v, bool) and 0 <= v <= 100)}
+            if isinstance(cached := value.get('cached_windows'), list):
+                return {**snapshot, 'cached_windows': [window for window in WINDOWS if window in cached]}
+            return snapshot
     except (OSError, ValueError):
         pass
     return {}
@@ -110,10 +113,15 @@ def claude_statusline():
         return
     path = state_dir() / 'claude.json'
     previous = read_snapshot(path)
+    cached = [w for w in WINDOWS if values[f'{w}_used'] is None and previous.get(f'{w}_used') is not None]
+    merged = {**values, **{key: previous.get(key) for key in FIELDS
+                           if any(key.startswith(w + '_') for w in cached)}}
     # Claude can redraw its statusline without a new provider response.
-    if any(values[k] != previous.get(k) for k in FIELDS):
+    changed = any(merged[k] != previous.get(k) for k in FIELDS)
+    if changed or cached != previous.get('cached_windows', []):
+        observed_at = utc_now() if changed else previous.get('last_provider_update')
         try:
-            save_snapshot(path, {**values, 'last_provider_update': utc_now()}, previous)
+            save_snapshot(path, {**merged, 'cached_windows': cached, 'last_provider_update': observed_at}, previous)
         except OSError:
             print('AI Usage Monitor: could not write Claude quota cache', file=sys.stderr)
     print(' | '.join(f'{label}: {values[name + "_remaining"]:.0f}% left'

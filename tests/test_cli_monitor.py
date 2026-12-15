@@ -26,7 +26,11 @@ class StandaloneTest(unittest.TestCase):
                 snapshot = client.get('/api/usage').json()
                 self.assertEqual(set(snapshot), {'codex', 'claude'})
                 self.assertIsNone(snapshot['codex']['five_hour_remaining'])
-                self.assertEqual(client.get('/api/health').json()['collector'], 'standalone-cli')
+                health = client.get('/api/health').json()
+                self.assertEqual(health['collector'], 'standalone-cli')
+                self.assertIsInstance(health['codex'], str)
+                self.assertIsInstance(health['claude'], str)
+                self.assertIn('last_provider_update', health['providers']['codex'])
                 with client.websocket_connect('ws://localhost/ws') as ws:
                     self.assertEqual(set(ws.receive_json()), set(snapshot))
 
@@ -43,9 +47,14 @@ class StandaloneTest(unittest.TestCase):
             saved = path.read_text()
             update({'rate_limits': {}})
             self.assertEqual(path.read_text(), saved)
+            update({'rate_limits': {'five_hour': {'used_percentage': 10, 'resets_at': 1900000000}}})
+            partial = json.loads(path.read_text())
+            self.assertEqual(partial['weekly_remaining'], 64)
+            self.assertEqual(partial['five_hour_remaining'], 90)
+            self.assertEqual(partial['cached_windows'], ['weekly'])
             with patch.dict(os.environ, {'CODEX_CMD': str(Path(tmp) / 'missing-cli')}), TestClient(app.app, base_url='http://localhost') as client:
                 claude = client.get('/api/usage').json()['claude']
-                self.assertEqual((claude['five_hour_remaining'], claude['weekly_remaining']), (100, 64))
+                self.assertEqual((claude['five_hour_remaining'], claude['weekly_remaining']), (90, 64))
                 self.assertNotIn('do-not-persist', json.dumps(claude))
 
 

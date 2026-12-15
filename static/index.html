@@ -33,6 +33,9 @@ function writeLocal(key, value) {
 let latest = {};
 try { latest = JSON.parse(readLocal('ai-usage-last-state')) || {}; } catch {}
 let connected = false;
+let socketHasData = false;
+let socketVersion = 0;
+let httpPending = false;
 const percent = n => Number.isFinite(n) ? `${n.toFixed(1)}%` : '—';
 function times(value) {
   return Date.parse(value) - Date.now();
@@ -48,11 +51,12 @@ function tick() {
     const hasQuota = Number.isFinite(x.five_hour_remaining) || Number.isFinite(x.weekly_remaining);
     const fresh = connected && ((x.status === 'ok' && age <= 360) || (x.status === 'observed' && age <= 300));
     const labels = {needs_login: 'Sign in', not_installed: 'CLI missing', blocked: 'Blocked', rate_limited: 'Rate limited', error: 'Unavailable'};
-    const label = fresh ? (p === 'claude' ? 'Observed' : 'Current') : hasQuota ? 'Cached' : (labels[x.status] || 'Waiting');
+    const partial = Array.isArray(x.cached_windows) && x.cached_windows.length > 0;
+    const label = fresh ? (partial ? 'Partial' : p === 'claude' ? 'Observed' : 'Current') : hasQuota ? 'Cached' : (labels[x.status] || 'Waiting');
     const badge = $(`${p}-badge`);
     badge.textContent = label;
-    badge.title = x.error || '';
-    badge.classList.toggle('live', fresh);
+    badge.title = x.error || (partial ? `Cached: ${x.cached_windows.join(', ')}` : '');
+    badge.classList.toggle('live', fresh && !partial);
   }
 }
 function render(snapshot) {
@@ -64,6 +68,33 @@ function render(snapshot) {
     $(`${p}-ring`).style.setProperty('--value', x.five_hour_remaining ?? 0);
   }
   tick();
+}
+function accept(snapshot) {
+  connected = true;
+  render(snapshot);
+  writeLocal('ai-usage-last-state', JSON.stringify(snapshot));
+}
+async function refreshOverHttp() {
+  if (socketHasData || httpPending) return;
+  httpPending = true;
+  const version = socketVersion;
+  try {
+    const response = await fetch('/api/usage', {cache: 'no-store', signal: AbortSignal.timeout(4000)});
+    if (!response.ok) throw new Error('Usage API unavailable');
+    const snapshot = await response.json();
+    if (version !== socketVersion || socketHasData) return;
+    accept(snapshot);
+    $('connection').textContent = 'Dashboard connected (HTTP)';
+    $('status').className = 'status ok';
+  } catch {
+    if (version !== socketVersion || socketHasData) return;
+    connected = false;
+    $('connection').textContent = 'Disconnected · retrying';
+    $('status').className = 'status bad';
+    tick();
+  } finally {
+    httpPending = false;
+  }
 }
 const theme = $('theme-toggle');
 const saved = readLocal('ai-usage-theme');
@@ -84,26 +115,30 @@ system.addEventListener('change', syncTheme);
 syncTheme();
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`);
-  ws.onopen = () => {
+  ws.onmessage = event => {
+    socketHasData = true;
+    socketVersion++;
+    accept(JSON.parse(event.data));
     $('connection').textContent = 'Dashboard connected';
     $('status').className = 'status ok';
   };
-  ws.onmessage = event => {
-    const snapshot = JSON.parse(event.data);
-    connected = true;
-    render(snapshot);
-    writeLocal('ai-usage-last-state', JSON.stringify(snapshot));
-  };
   ws.onclose = () => {
-    connected = false;
-    $('connection').textContent = 'Disconnected · retrying';
-    $('status').className = 'status bad';
-    tick();
+    const wasUsingSocket = socketHasData;
+    socketHasData = false;
+    if (wasUsingSocket) {
+      connected = false;
+      $('connection').textContent = 'Disconnected · retrying';
+      $('status').className = 'status bad';
+      tick();
+    }
+    refreshOverHttp();
     setTimeout(connect, 2000);
   };
 }
 render(latest);
 setInterval(tick, 1000);
+setInterval(refreshOverHttp, 15000);
+refreshOverHttp();
 connect();
 </script>
 </body>
